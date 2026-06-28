@@ -1,1 +1,6 @@
-{}
+{
+  "generator": {"file": "d15_appear.pt",  "repo_id": "cosanlab/au-face-generation", "revision": "main"},
+  "inpaint":   {"file": "inpaint_v6.pt",  "repo_id": "cosanlab/au-face-generation", "revision": "main"},
+  "pls":       {"file": "pls_torch.pt",   "repo_id": "cosanlab/au-face-generation", "revision": "main"},
+  "rig":       {"file": "owned_rig.npz",  "repo_id": "cosanlab/au-face-generation", "revision": "main"}
+}
