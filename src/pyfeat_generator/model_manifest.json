@@ -1,6 +1,22 @@
 {
-  "generator": {"file": "d15_appear.pt", "repo_id": "py-feat/pyfeat-generator",         "revision": "main"},
-  "inpaint":   {"file": "inpaint_v6.pt", "repo_id": "py-feat/pyfeat-generator-inpaint", "revision": "main"},
-  "pls":       {"file": "pls_torch.pt",  "repo_id": "py-feat/pyfeat-generator-pls",     "revision": "main"},
-  "rig":       {"file": "owned_rig.npz", "repo_id": "py-feat/pyfeat-generator-rig",     "revision": "main"}
+  "generator": {
+    "file": "d15_appear.pt",
+    "repo_id": "py-feat/pyfeat-generator",
+    "revision": "9cbad3a2184494c47fb3503a92d3b12d5deba857"
+  },
+  "inpaint": {
+    "file": "inpaint_v6.pt",
+    "repo_id": "py-feat/pyfeat-generator-inpaint",
+    "revision": "14884e92577cb336bb7f331e21be260ddc0b1438"
+  },
+  "pls": {
+    "file": "pls_torch.pt",
+    "repo_id": "py-feat/pyfeat-generator-pls",
+    "revision": "75ad5c3dfa775df0b44db848177957775cdbb093"
+  },
+  "rig": {
+    "file": "owned_rig.npz",
+    "repo_id": "py-feat/pyfeat-generator-rig",
+    "revision": "cfaa69f8cc8a06e5a948e74c1aab62ef4b9b5402"
+  }
 }
