@@ -20,9 +20,6 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from PIL import Image
-from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA, torch_raster/metal on MPS/CPU
-from pyfeat_generator.render._m3.m3_neural_render import render_buffers, OUR, CHIP, TESS, V
-
 AU12 = 9
 
 

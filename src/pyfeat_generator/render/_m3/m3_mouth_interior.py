@@ -20,9 +20,6 @@ import kornia
 from PIL import Image
 from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA, torch_raster on MPS/CPU
 from pyfeat_generator.render._m3.m3_edit_sharp import render_textured, V, TESS
-from pyfeat_generator.render._m3.m3_edit_gallery import pick_sources, OUR, CHIP, RIG
-from pyfeat_generator.editor import Editor
-from pyfeat_generator.pyfeat_io import PyFeatExtractor, AU_COLUMNS
 
 # inner mouth ring in perimeter order (left corner → upper → right corner → lower → back)
 RING = [78, 191, 80, 81, 82, 13, 312, 311, 310, 415, 308, 324, 318, 402, 317, 14, 87, 178, 88, 95]
@@ -65,6 +62,9 @@ def edit_img(glctx, tri, mesh, b, chip, ed, edit, scale, render_src, mask_src, s
 
 
 def main():
+    from pyfeat_generator.render._m3.m3_edit_gallery import pick_sources, OUR, CHIP, RIG  # noqa: F401
+    from pyfeat_generator.editor import Editor
+    from pyfeat_generator.pyfeat_io import PyFeatExtractor, AU_COLUMNS
     dev = "cuda"
     tri = torch.tensor(np.array(json.load(open(TESS))["triangles"]), dtype=torch.int32, device=dev)
     glctx = dr.RasterizeCudaContext(); ed = Editor(RIG)
