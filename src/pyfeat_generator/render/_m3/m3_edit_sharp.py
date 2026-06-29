@@ -5,13 +5,10 @@ Instead of per-vertex colors (Gouraud-soft, re-shaded → seam), rasterize the D
 the SOURCE 2D vertex positions per pixel, and grid_sample the SOURCE IMAGE there. Output = actual source
 pixels re-positioned by the edit → sharp, and color-matched to the surroundings (seam ≈ just geometric
 boundary, handled by a feathered composite). This is image-space texture mapping (no UV map needed).
-
-    source scripts/nvdiffrast_env.sh && /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_edit_sharp.py
 """
 from __future__ import annotations
 
 import json
-import sys
 
 import numpy as np
 import torch
@@ -22,9 +19,6 @@ from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA
 from pyfeat_generator.editor import Editor
 
 from pyfeat_generator.render.resources import find_pyfeat_resource
-OUR = "/scratch/ljchang/pyfeat_generator/celebvhq/chunk_0000"
-CHIP = "/scratch/ljchang/au_deep/chips_v25_celebvhq/chunk_0000"
-RIG = "/Storage/Projects/pyfeat_generator/models/owned_rig.npz"
 TESS = find_pyfeat_resource("canonical_face_tessellation.json")
 V = 468
 
@@ -49,43 +43,3 @@ def composite(face, mask, src, feather=15):
     return (m * face + (1 - m) * src).clamp(0, 1)
 
 
-def main():
-    dev = "cuda"
-    tri = torch.tensor(np.array(json.load(open(TESS))["triangles"]), dtype=torch.int32, device=dev)
-    mesh = np.load(OUR + "/v2_mesh478.npy"); bs = np.load(OUR + "/v2_blendshapes.npy")
-    pose = np.load(OUR + "/pose.npy"); chips = np.load(CHIP + "/chips.npy", mmap_mode="r")
-    ok = np.isfinite(mesh).all((1, 2))
-    i = int(np.argmin(np.where(ok, np.abs(pose[:, :3]).sum(1), 1e9)))
-    chip = torch.tensor(chips[i] / 255.0, dtype=torch.float32, device=dev)
-    m = mesh[i]; b = bs[i].astype(np.float32)
-    sv2d = torch.tensor(m[:V, :2], dtype=torch.float32, device=dev)
-    glctx = dr.RasterizeCudaContext()
-    ed = Editor(RIG); base = ed.reconstruct(b)
-
-    vs = torch.tensor(m[:V], dtype=torch.float32, device=dev)
-    render_src, mask_src = render_textured(glctx, vs, sv2d, tri, chip)    # source re-render (for the delta)
-
-    def head(edit, scale=1.0):
-        if not edit:
-            return chip                                                  # exact source — no render, no seam
-        ve = torch.tensor(m[:V] + scale * (ed.edit(b, blendshapes=edit) - base)[:V], dtype=torch.float32, device=dev)
-        render_edit, mask_edit = render_textured(glctx, ve, sv2d, tri, chip)
-        m_int = mask_src * mask_edit                                      # apply delta only where BOTH cover
-        m_er = 1 - F.max_pool2d((1 - m_int)[None, None], 13, 1, 6)[0, 0]  # erode ~6px → drop the AA/coverage ring
-        mf = kornia.filters.gaussian_blur2d(m_er[None, None], (21, 21), (7.0, 7.0))[0]
-        return (chip + mf * (render_edit - render_src)).clamp(0, 1)      # delta on real source; seam-ring excluded
-
-    edits = [("source", None),
-             ("smile", {"mouthSmileLeft": 1.0, "mouthSmileRight": 1.0}),
-             ("jaw open", {"jawOpen": 0.8}),
-             ("brow raise", {"browInnerUp": 1.0, "browOuterUpLeft": 0.8, "browOuterUpRight": 0.8}),
-             ("frown", {"mouthFrownLeft": 0.8, "mouthFrownRight": 0.8, "browDownLeft": 0.6, "browDownRight": 0.6})]
-    panels = [head(e, scale=s) for (_, e), s in zip(edits, [1.0, 1.2, 1.2, 1.2, 1.0])]
-    strip = torch.cat(panels, 2).cpu().numpy()
-    out = "/scratch/ljchang/pyfeat_generator/m3_edit_sharp.png"
-    Image.fromarray((strip.transpose(1, 2, 0) * 255).clip(0, 255).astype(np.uint8)).save(out)
-    print(f"[saved] {out}\n  " + " | ".join(n for n, _ in edits))
-
-
-if __name__ == "__main__":
-    main()

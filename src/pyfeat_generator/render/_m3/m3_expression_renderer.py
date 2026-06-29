@@ -9,12 +9,10 @@ Geometry edit = Editor.load_pls_head (the entangled PLS — co-activated, real-s
 validated editor). Appearance = the D-series generator (D12 diverse-data default (best); D8 CelebV-HQ-only; D3 smile specialist).
 Trustworthy landing on held-out OF3 (77 neutral sources, mean±SEM): smile +0.137±0.034, disgust +0.137±0.039
 (both land); surprise +0.064±0.045 (marginal); single-AU / brow-furrow do NOT land. id-cos(gen,src) ~0.4.
-
-    source scripts/nvdiffrast_env.sh && /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_expression_renderer.py
 """
 from __future__ import annotations
 
-import json, os, sys
+import json, os
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -68,14 +66,9 @@ class ExpressionRenderer:
         self.ed = Editor(rig).load_pls_head(pls)                    # geometry editor (numpy PLS marginal)
         self.neutral = self.ed.neutral.astype(np.float32)
         sd = torch.load(generator, map_location=device)["state_dict"]
-        is_gencnx2 = any(k.startswith("n1.") or k.startswith("up1.") for k in sd)  # GenCNX2 (noise-inject + pixelshuffle decoder)
-        is_gencnx = any(k.startswith("enc.") for k in sd)          # GenCNX/GenCNX2 (ConvNeXt-V2 encoder) vs UNetA/UNetA2
+        is_gencnx = any(k.startswith("enc.") for k in sd)          # GenCNX (ConvNeXt-V2 encoder) vs UNetA/UNetA2
         self.uneta2 = is_gencnx or sd.get("e1.0.weight", torch.zeros(1, 7)).shape[1] == 11   # both feed 11-ch buffers
-        if is_gencnx2:
-            from pyfeat_generator.render._m3.m3_gen_cnx2 import GenCNX2
-            self.G = GenCNX2(in_ch=11, face_init=False).to(device).eval()
-        else:
-            self.G = (GenCNX(in_ch=11, face_init=False) if is_gencnx else UNetA2(in_ch=11) if self.uneta2 else UNetA(in_ch=7)).to(device).eval()
+        self.G = (GenCNX(in_ch=11, face_init=False) if is_gencnx else UNetA2(in_ch=11) if self.uneta2 else UNetA(in_ch=7)).to(device).eval()
         self.G.load_state_dict(sd)
         self.tri = torch.tensor(np.array(json.load(open(TESS))["triangles"]), dtype=torch.int32, device=device)
         self.glctx = dr.RasterizeCudaContext()
@@ -302,33 +295,3 @@ class ExpressionRenderer:
         mm = (m / thresh_px).clamp(0, 1)
         mm = F.max_pool2d(mm, 2 * dilate_px + 1, 1, dilate_px)        # expand to fully cover the brow + margin
         return _blur(mm, 21, 7.0)
-
-
-def _selftest():
-    import glob
-    from PIL import Image
-    from pyfeat_generator.render._m3.m3_neural_render import OUR, CHIP
-    R = ExpressionRenderer()
-    rng = np.random.default_rng(0); ch, me, au, po = [], [], [], []
-    for c in sorted(glob.glob(OUR + "/chunk_*"))[60:70]:
-        nm = c.split("/")[-1]
-        m = np.load(c + "/v2_mesh478.npy"); a = np.load(c + "/au.npy"); p = np.load(c + "/pose.npy")[:, :3]
-        ok = np.isfinite(m).all((1, 2)) & np.isfinite(a).all(1) & np.isfinite(p).all(1) & (a.max(1) < 0.30)
-        r = np.where(ok)[0][:2]
-        if len(r):
-            ch.append(np.load(f"{CHIP}/{nm}/chips.npy")[r]); me.append(m[r]); au.append(a[r]); po.append(p[r])
-    ch = np.concatenate(ch)[:6] / 255.0; me = np.concatenate(me)[:6]; au = np.concatenate(au)[:6]; po = np.concatenate(po)[:6]
-    print(f"  [selftest] {len(ch)} sources")
-    chips = torch.tensor(ch, dtype=torch.float32, device="cuda")
-    cols = [chips]
-    for ex in ["smile", "disgust", "surprise"]:
-        cols.append(R.render(chips, me, au, po, expression=ex))
-    grid = torch.cat([torch.cat([c[k] for c in cols], 2) for k in range(len(ch))], 1).cpu().numpy()
-    out = "/scratch/ljchang/pyfeat_generator/expression_renderer_selftest.png"
-    Image.fromarray((grid.transpose(1, 2, 0) * 255).clip(0, 255).astype(np.uint8)).save(out)
-    print(f"  ExpressionRenderer OK — rendered {len(ch)} sources × [source, smile, disgust, surprise]")
-    print(f"  [saved] {out}")
-
-
-if __name__ == "__main__":
-    _selftest()

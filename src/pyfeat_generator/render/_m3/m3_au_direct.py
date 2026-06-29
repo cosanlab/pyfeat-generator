@@ -5,8 +5,6 @@ Tests the user's question — use AU directly instead of routing through blendsh
 (AU->bs) is the ill-posed inverse of bs->au (muddy). py-feat's au_to_mesh_pls is a forward AU->mesh
 map (coef[:20] @ d_au = mesh delta), no inversion. Procrustes-align the canonical delta to each source
 mesh, render, measure. Keep the validated winner per AU.
-
-    source scripts/nvdiffrast_env.sh && /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_au_direct.py
 """
 from __future__ import annotations
 

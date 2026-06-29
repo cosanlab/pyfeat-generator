@@ -9,7 +9,6 @@ learned conditioning. UNet decoder → (RGB, α). Same α-gated-residual composi
 """
 from __future__ import annotations
 
-import sys
 import torch
 import torch.nn as nn
 import torch.nn.functional as F

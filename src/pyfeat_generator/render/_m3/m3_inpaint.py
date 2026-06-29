@@ -6,9 +6,6 @@ real open-mouth frames (jawOpen high → real teeth/tongue visible), MASK the mo
 mask-conditioned U-Net to reconstruct it from surrounding context. At edit time the same net fills the
 interior that a jaw-open edit reveals (where the source has no pixels). Mask-conditioned so it extends
 to gaze/re-pose disocclusion later — same net, different mask.
-
-    source scripts/nvdiffrast_env.sh && CUDA_VISIBLE_DEVICES=1 \
-      /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_inpaint.py --steps 4000 --amp --compile --wandb
 """
 from __future__ import annotations
 
@@ -20,8 +17,6 @@ from PIL import Image
 from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA, torch_raster on MPS/CPU
 from pyfeat_generator.render._m3.m3_mouth_interior import RING
 
-OUR = "/scratch/ljchang/pyfeat_generator/celebvhq"
-CHIP = "/scratch/ljchang/au_deep/chips_v25_celebvhq"
 JAWOPEN = 24
 
 

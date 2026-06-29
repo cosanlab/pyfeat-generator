@@ -6,9 +6,6 @@ small net lacks priors. ConvNeXt-V2's `.fcmae` weights ARE a pretrained masked a
 we init from a model that already knows skin/teeth/texture at ImageNet-22k scale. Encoder (4-ch stem: masked-RGB
 + mask, timm adapts the pretrained stem) + UNet decoder → RGB; ImageNet-normalized RGB in; torch.compile.
 Same self-supervised mouth-masking on the diverse union as v4.
-
-    source scripts/nvdiffrast_env.sh && CUDA_VISIBLE_DEVICES=1 \
-      /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_inpaint_v5.py --steps 6000 --amp --wandb
 """
 from __future__ import annotations
 

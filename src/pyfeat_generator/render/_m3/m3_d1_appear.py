@@ -9,9 +9,6 @@ render; supervised to reconstruct REAL B:
     out = α·RGB_app + (1-α)·warped_render ;  loss = L1/VGG(out, B) + adversarial + λα·|α|
 NO AU loss in D1.0 — we test whether real-target reconstruction ALONE makes the smile land on a HELD-OUT
 detector (graded separately by m3_d1_grade / OF3). Identity is preserved by the (1-α) pass-through.
-
-    source scripts/nvdiffrast_env.sh && CUDA_VISIBLE_DEVICES=1 \
-      /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_d1_appear.py --n-chunks 60 --steps 8000 --amp --wandb
 """
 from __future__ import annotations
 

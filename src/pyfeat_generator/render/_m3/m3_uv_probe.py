@@ -10,12 +10,9 @@ Validates the core of deferred-neural-rendering's missing half:
               UV texture -> the source's real high-freq skin mapped onto the (edited) geometry, surface-aligned.
 Round-trip on the SAME mesh should reconstruct the face -> proves the UV transport. Then bake(neutral)+render
 (edited) = real-texture transfer (the principled, motion-robust version of the screen-space Laplacian band-aid).
-
-    source scripts/nvdiffrast_env.sh && CUDA_VISIBLE_DEVICES=1 \
-      /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_uv_probe.py
 """
 from __future__ import annotations
-import json, sys
+import json
 import numpy as np
 import torch
 import torch.nn.functional as F
@@ -27,8 +24,6 @@ from pyfeat_generator.render._m3.m3_neural_render import TESS
 
 dev = "cuda"
 CANON = find_pyfeat_resource("canonical_face_model.pt")
-SRC_CHUNK = "/scratch/ljchang/au_deep/chips_v25_605k/chunk_0000/chips.npy"     # studio (high texture)
-SRC_MESH = "/scratch/ljchang/pyfeat_generator/605k/chunk_0000/v2_mesh478.npy"
 
 def canonical_uv(tri):
     """468x2 UV in [0,1] from the canonical neutral mesh's frontal XY (anchored to canonical => view-invariant)."""
@@ -66,28 +61,3 @@ def render_from_uv(glctx, mesh_xy, uv, tex, tri, H=256):
     cov = (rast[..., 3:] > 0).float().permute(0, 3, 1, 2)[0]
     return out, cov
 
-def main():
-    glctx = dr.RasterizeCudaContext()
-    tri = torch.tensor(np.array(json.load(open(TESS))["triangles"]), dtype=torch.int32, device=dev)
-    uv = canonical_uv(tri)
-    i = 7
-    chip = torch.tensor(np.load(SRC_CHUNK)[i] / 255.0, dtype=torch.float32, device=dev)   # (3,256,256)
-    mesh = np.load(SRC_MESH)[i].astype(np.float32)                                          # (478,3)
-    print(f"  mesh xy range: x[{mesh[:468,0].min():.2f},{mesh[:468,0].max():.2f}] y[{mesh[:468,1].min():.2f},{mesh[:468,1].max():.2f}]")
-    mesh_xy = torch.tensor(mesh[:468, :2], device=dev)
-
-    tex, tmask = bake_to_uv(glctx, chip, mesh_xy, uv, tri)            # unwrap
-    recon, cov = render_from_uv(glctx, mesh_xy, uv, tex, tri)         # round-trip (same mesh)
-    err = (cov * (recon - chip)).abs().mean().item()
-    print(f"  round-trip recon L1 (in-face) = {err:.4f}  (low => UV transport works)")
-
-    def to_img(t): return (t.detach().cpu().clamp(0, 1).numpy().transpose(1, 2, 0) * 255).astype(np.uint8)
-    texvis = to_img((tex * tmask))
-    row = np.concatenate([to_img(chip), to_img(cov * recon), to_img((cov * (recon - chip)).abs() * 3)], 1)  # 256x768
-    bottom = np.array(Image.fromarray(texvis).resize((row.shape[1], row.shape[1])))                          # 768x768 unwrap
-    out = "/scratch/ljchang/pyfeat_generator/uv_probe.png"
-    Image.fromarray(np.concatenate([row, bottom], 0)).save(out)
-    print(f"  [saved] {out}  top: source | reconstructed | 3x|err| ; bottom: the UV unwrap (baked texture)")
-
-if __name__ == "__main__":
-    main()

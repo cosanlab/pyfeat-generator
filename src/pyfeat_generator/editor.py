@@ -151,16 +151,3 @@ class Editor:
                     d_au[self.au_idx[n]] += v
                 mesh = self._decode(bs + d_au @ self.A)
         return mesh
-
-
-if __name__ == "__main__":  # quick self-test
-    import sys
-    ed = Editor(sys.argv[1] if len(sys.argv) > 1 else
-                "/Storage/Projects/pyfeat_generator/models/owned_rig.npz")
-    src = np.zeros(52, np.float32)
-    base = ed.reconstruct(src)
-    smiled = ed.edit(src, blendshapes={"mouthSmileLeft": 0.8, "mouthSmileRight": 0.8})
-    d = np.linalg.norm(smiled - base, axis=1)
-    ymid = np.median(ed.neutral[:, 1]); lower = ed.neutral[:, 1] > ymid
-    print(f"edit mouthSmile → moved {(d > 1e-4).sum()} verts, "
-          f"{(d[lower].sum()/d.sum())*100:.0f}% of motion in lower face (smile = lower ✓)")

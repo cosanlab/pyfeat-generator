@@ -5,13 +5,10 @@ The jaw-open failure is disocclusion — the opening has no source pixels, so li
 Here we render the inner-lip ring of the EDITED mesh as a small fan, fill it with a synthetic interior
 (teeth band near the upper lip, dark cavity below), and paint it into the opening before compositing.
 Self-gating: the inner-ring polygon is a thin sliver when closed, a real region when open.
-
-    source scripts/nvdiffrast_env.sh && /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_mouth_interior.py
 """
 from __future__ import annotations
 
 import json
-import sys
 
 import numpy as np
 import torch
@@ -59,52 +56,3 @@ def edit_img(glctx, tri, mesh, b, chip, ed, edit, scale, render_src, mask_src, s
     m = 1 - F.max_pool2d((1 - mask_src * me)[None, None], 13, 1, 6)[0, 0]
     m = kornia.filters.gaussian_blur2d(m[None, None], (21, 21), (7.0, 7.0))[0]
     return (chip + m * (re - render_src)).clamp(0, 1)
-
-
-def main():
-    from pyfeat_generator.render._m3.m3_edit_gallery import pick_sources, OUR, CHIP, RIG  # noqa: F401
-    from pyfeat_generator.editor import Editor
-    from pyfeat_generator.pyfeat_io import PyFeatExtractor, AU_COLUMNS
-    dev = "cuda"
-    tri = torch.tensor(np.array(json.load(open(TESS))["triangles"]), dtype=torch.int32, device=dev)
-    glctx = dr.RasterizeCudaContext(); ed = Editor(RIG)
-    sources = pick_sources(n_chunks=8, k=4)
-    EDIT = {"jawOpen": 0.9}; TARGET = "AU26"; SCALE = 2.5
-
-    imgs, tags = [], []
-    for name, r in sources:
-        mesh = np.load(f"{OUR}/{name}/v2_mesh478.npy")[r]; b = np.load(f"{OUR}/{name}/v2_blendshapes.npy")[r].astype(np.float32)
-        chip = torch.tensor(np.load(f"{CHIP}/{name}/chips.npy")[r] / 255.0, dtype=torch.float32, device=dev)
-        sv2d = torch.tensor(mesh[:V, :2], dtype=torch.float32, device=dev)
-        rs, ms = render_textured(glctx, torch.tensor(mesh[:V], dtype=torch.float32, device=dev), sv2d, tri, chip)
-        imgs += [chip,
-                 edit_img(glctx, tri, mesh, b, chip, ed, EDIT, SCALE, rs, ms, sv2d, interior=False),
-                 edit_img(glctx, tri, mesh, b, chip, ed, EDIT, SCALE, rs, ms, sv2d, interior=True)]
-        tags += ["src", "no-interior", "interior"]
-
-    det = PyFeatExtractor(device=dev)
-    feats = det.multitask_on_chips((torch.stack(imgs) * 255).round().to(torch.uint8).cpu().numpy())
-    au = feats["au"]; idg = feats["identity"]; ti = {a: i for i, a in enumerate(AU_COLUMNS)}[TARGET]
-    def cos(a, c): return float(a @ c / (np.linalg.norm(a) * np.linalg.norm(c) + 1e-8))
-    print(f"\n  jaw-open scale {SCALE}  (target {TARGET}):")
-    for variant in ("no-interior", "interior"):
-        d, ids = [], []
-        for k, t in enumerate(tags):
-            if t != variant: continue
-            s = k - tags[k::-1].index("src")            # nearest preceding src
-            d.append(au[k, ti] - au[s, ti]); ids.append(cos(idg[k], idg[s]))
-        print(f"    {variant:<12}  Δ{TARGET} {np.mean(d):>+7.3f}   identity {np.mean(ids):>6.3f}")
-
-    # zoom: src | no-interior | interior  for each identity
-    rows = []
-    for i in range(len(sources)):
-        crops = [np.array((imgs[i * 3 + j].cpu() * 255).to(torch.uint8)).transpose(1, 2, 0)[150:230, 80:190] for j in range(3)]
-        rows.append(np.concatenate(crops, 1))
-    strip = np.concatenate(rows, 0)
-    Image.fromarray(strip).resize((strip.shape[1] * 3, strip.shape[0] * 3), Image.NEAREST).save(
-        "/scratch/ljchang/pyfeat_generator/m3_mouth_interior.png")
-    print("  [saved] m3_mouth_interior.png  (cols: source | no-interior | with-interior)")
-
-
-if __name__ == "__main__":
-    main()

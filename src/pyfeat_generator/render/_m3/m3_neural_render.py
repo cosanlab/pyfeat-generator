@@ -7,9 +7,6 @@ buffers — coverage, screen-space normal, and the EXACT disocclusion mask (mout
 from geometry, not predict) — so the net knows WHERE the render is unreliable and must hallucinate. We
 train render-only (the refine3d baseline) vs buffer-conditioned head-to-head on identical pairs and report
 held-out reconstruction overall AND in the disoccluded region, plus independent ArcFace id-cos.
-
-    source scripts/nvdiffrast_env.sh && CUDA_VISIBLE_DEVICES=1 \
-      /Storage/Projects/au_deep/code/.venv/bin/python scripts/m3_neural_render.py --n-chunks 20 --steps 4000 --amp --wandb
 """
 from __future__ import annotations
 
