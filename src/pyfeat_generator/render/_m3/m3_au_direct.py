@@ -11,16 +11,8 @@ mesh, render, measure. Keep the validated winner per AU.
 from __future__ import annotations
 
 import numpy as np
-import torch
-import torch.nn.functional as F
-import kornia
-from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA, torch_raster/metal on MPS/CPU
-from pyfeat_generator.render._m3.m3_edit_sharp import render_textured, V, TESS
-from pyfeat_generator.editor import Editor
-from pyfeat_generator.pyfeat_io import PyFeatExtractor, AU_COLUMNS
 
 from pyfeat_generator.render.resources import find_pyfeat_resource
-SCALE = 1.5
 
 
 # COEF_AU / MEAN_CANON come from py-feat's au_to_mesh PLS. Loaded lazily (PEP 562) so

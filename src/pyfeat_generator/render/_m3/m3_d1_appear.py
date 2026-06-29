@@ -24,7 +24,6 @@ from pyfeat_generator.render import dr  # backend dispatcher: nvdiffrast on CUDA
 from pyfeat_generator.render._m3.m3_neural_render import render_buffers, OUR, CHIP, TESS, V
 
 AU12 = 9
-OUTDIR = "/scratch/ljchang/pyfeat_generator/d1"
 
 
 class UNetA(nn.Module):
