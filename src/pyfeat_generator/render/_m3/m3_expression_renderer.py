@@ -226,7 +226,11 @@ class ExpressionRenderer:
         if real_ok:                                                   # transplant the person's OWN captured real teeth
             sc, sm = teeth_ref                                        # (3,H,W) chip + (>=478,3) mesh of an open-mouth frame
             tt = [transfer_teeth(self.glctx, sc, sm, et[i]) for i in range(len(chips))]
-            icol = torch.stack([t[0] for t in tt]); imask = _blur(torch.stack([t[1] for t in tt]), 7, 2.0)
+            icol = torch.stack([t[0] for t in tt])
+            # Erode the fan mask before feathering so the transplant pulls IN from the
+            # inner-lip ring — otherwise its bright lip-edge pixels land right on the lip
+            # line as a thin white seam (the inpaint path erodes for the same reason).
+            imask = _blur(_erode(torch.stack([t[1] for t in tt]), 2), 9, 3.0)
             detailed = (imask * icol + (1 - imask) * detailed).clamp(0, 1)
         elif mouth_mode in ("inpaint", "inpaint_v6"):                 # learned inpaint: mask the opening, fill teeth
             name = "inpaint_v6.pt" if mouth_mode == "inpaint_v6" else "inpaint_v5.pt"
