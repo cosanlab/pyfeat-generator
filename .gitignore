@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 dist/
 build/
+
+# internal SDD scratch (never publish)
+.superpowers/
+*.diff
