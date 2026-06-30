@@ -172,8 +172,8 @@ class LiveEditSession:
         for bbox, slot in zip(boxes, slots):
             result.append({"bbox": bbox, "slot": slot})
             edit = edits_by_slot.get(str(slot)) or edits_by_slot.get(slot)
-            if not edit:
-                continue                                            # no assigned edit -> pass through unedited
+            if not edit or not (edit.get("expression") or edit.get("aus") or edit.get("blendshapes")):
+                continue                                            # no (real) edit -> pass through unedited (a no-op edit would hit _aus(None) -> 500)
             bb = torch.tensor([bbox], dtype=torch.float32, device=ed.device)
             chip, affine = extract_face_square_pad_torch(frame[None], bb, face_size=256, expand_bbox=1.2)
             chip = chip.clamp(0, 1)
