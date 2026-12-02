@@ -92,7 +92,7 @@ class LivePortraitSession:
             self._start_pipeline(motion_units)
         elif pipeline is True:
             raise RuntimeError("pipelined mode needs Apple MPS, coremltools and the Core ML stage models "
-                               "(LIVEPORTRAIT_COREML; see export_coreml.py)")
+                               "(LIVEPORTRAIT_COREML; see tools/export_liveportrait_coreml.py)")
 
     # ------------------------------------------------------------------ pipelined mode
     def _pipeline_possible(self) -> bool:
