@@ -75,6 +75,9 @@ class LivePortraitSession:
         self.crop_scale, self.crop_shift_y = float(crop_scale), float(crop_shift_y)
         self.box_smoothing = float(box_smoothing)
         self.au_map = AUDeltaMap(au_map)
+        # Optional ARKit-blendshape map (same .npz layout as the AU map; values are 0-1 blendshape units).
+        bs_path = os.environ.get("LIVEPORTRAIT_BS_MAP")
+        self.bs_map = AUDeltaMap(bs_path, value_scale=float(os.environ.get("LIVEPORTRAIT_BS_SCALE", "1.0"))) if bs_path else None
         self._repo = repo or os.environ.get("LIVEPORTRAIT_REPO")
         self._weights = weights or os.environ.get("LIVEPORTRAIT_WEIGHTS")
         self._coreml_dir = coreml_dir or os.environ.get("LIVEPORTRAIT_COREML")
@@ -379,10 +382,13 @@ class LivePortraitSession:
         self._ensure_serial()
         return self._paste(out, self._render_chip(self._chip(src, crop), delta), crop)
 
-    def _delta(self, expression=None, aus=None, strength=0.6):
-        if not aus and expression:
+    def _delta(self, expression=None, aus=None, strength=0.6, blendshapes=None):
+        if not aus and not blendshapes and expression:
             aus = _PRESETS.get(expression)
-        return self.au_map(aus, strength)
+        delta = self.au_map(aus, strength)
+        if blendshapes and self.bs_map is not None:
+            delta = delta + self.bs_map(blendshapes, strength)
+        return delta
 
     # ------------------------------------------------------------------ public API
     def submit(self, frame_rgb, edits_by_slot, *, max_faces=4, min_score=0.9) -> Future:
@@ -412,13 +418,60 @@ class LivePortraitSession:
     def edit(self, frame_rgb, *, expression=None, aus=None, strength=0.6, mouth_mode=None, blendshapes=None):
         """Edit the largest tracked face. Returns the edited frame (HxWx3 uint8)."""
         img = np.ascontiguousarray(np.asarray(frame_rgb)[..., :3]).astype(np.uint8)
-        edit = {"expression": expression, "aus": aus, "strength": strength}
+        edit = {"expression": expression, "aus": aus, "strength": strength, "blendshapes": blendshapes}
         edit_for = lambda slot, first: edit if slot == first else None                           # noqa: E731
         if self.pipelined:
             fut: Future = Future()
             self._jobs.put((img, edit_for, 1, 0.5, fut))
             return fut.result()[0]
         return self._run_serial(img, edit_for, 1, 0.5)[0]
+
+    # ------------------------------------------------------------------ stills / animation (stateless)
+    # No tracking and no crop smoothing: every call detects (or is given boxes) and renders in this
+    # process on the serial path, so results do not depend on any stream that may be running.
+    @staticmethod
+    def _as_rgb(frame_rgb) -> np.ndarray:
+        return np.ascontiguousarray(np.asarray(frame_rgb)[..., :3]).astype(np.uint8)
+
+    def detect_faces(self, frame_rgb, min_score: float = 0.9):
+        """[{'bbox': [x1,y1,x2,y2], 'score': s}, ...] sorted left-to-right (same contract as FaceEditor.detect_faces)."""
+        boxes, scores = self._detect(self._as_rgb(frame_rgb), min_score)
+        return sorted(({"bbox": b, "score": sc} for b, sc in zip(boxes, scores)), key=lambda d: d["bbox"][0])
+
+    def edit_faces(self, frame_rgb, face_edits):
+        """Edit specific faces with per-face params (same contract as FaceEditor.edit_frame_faces): each entry is
+        {bbox, expression, aus, blendshapes, strength}; `mouth_mode` is accepted and ignored. Faces not listed, and
+        entries whose edit is empty, are left untouched. Returns the edited frame (HxWx3 uint8)."""
+        img = self._as_rgb(frame_rgb)
+        out = img
+        for fe in face_edits or []:
+            box = fe.get("bbox")
+            if not box or len(box) < 4:
+                continue
+            delta = self._delta(fe.get("expression"), fe.get("aus"), float(fe.get("strength", 0.6)), fe.get("blendshapes"))
+            if np.any(delta):
+                out = self._edit_face(out, img, self._crop_from_box([float(v) for v in box[:4]]), delta)
+        return out
+
+    def _still_boxes(self, img, max_faces, min_score):
+        boxes, _ = self._detect(img, min_score)
+        return sorted(boxes, key=lambda b: (b[2] - b[0]) * (b[3] - b[1]), reverse=True)[:max_faces]
+
+    def edit_image(self, frame_rgb, *, expression=None, aus=None, strength=0.6, mouth_mode=None, blendshapes=None,
+                   max_faces: int = 4, min_score: float = 0.5):
+        """Stateless edit of a still: the same edit on every detected face (largest `max_faces`)."""
+        img = self._as_rgb(frame_rgb)
+        edit = {"expression": expression, "aus": aus, "blendshapes": blendshapes, "strength": strength}
+        return self.edit_faces(img, [{**edit, "bbox": b} for b in self._still_boxes(img, max_faces, min_score)])
+
+    def animate(self, frame_rgb, strengths, *, expression=None, aus=None, blendshapes=None, mouth_mode=None,
+                max_faces: int = 4, min_score: float = 0.5):
+        """Yield one edited frame per value in `strengths` (faces are detected once, so the crop is steady)."""
+        img = self._as_rgb(frame_rgb)
+        boxes = self._still_boxes(img, max_faces, min_score)
+        edit = {"expression": expression, "aus": aus, "blendshapes": blendshapes}
+        for st in strengths:
+            yield self.edit_faces(img, [{**edit, "strength": float(st), "bbox": b} for b in boxes])
 
     def _plan(self, img, edit_for, max_faces, min_score):
         """Track/anchor faces for this frame -> (faces for the caller, [(crop, delta), ...] to render)."""
@@ -438,7 +491,7 @@ class LivePortraitSession:
             edit = edit_for(slot, slots[0])
             if not edit:
                 continue
-            delta = self._delta(edit.get("expression"), edit.get("aus"), float(edit.get("strength", 0.6)))
+            delta = self._delta(edit.get("expression"), edit.get("aus"), float(edit.get("strength", 0.6)), edit.get("blendshapes"))
             if np.any(delta):                           # nothing to change -> leave the pixels alone
                 work.append((self._crops[slot], delta))
         return faces, work
