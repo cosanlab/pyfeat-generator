@@ -13,7 +13,7 @@ Setup (nothing is downloaded automatically yet):
   LIVEPORTRAIT_WEIGHTS  directory holding `base_models/` and `retargeting_models/`
   LIVEPORTRAIT_COREML   optional, macOS: directory with `spade_fp16.mlpackage` and
                         `motion_fp32.mlpackage`; used when `coremltools` is importable
-  LIVEPORTRAIT_AU_MAP   optional .npz AU->delta map (see au_map.py)
+  LIVEPORTRAIT_AU_MAP   optional local .npz AU->delta map; default is the published map (see au_map.py)
 
 RetinaFace runs only to acquire faces and every `reanchor_every` frames; between anchors the
 crop is held fixed, which also keeps it free of detector jitter.
@@ -37,7 +37,7 @@ from concurrent.futures import Future
 import numpy as np
 import torch
 
-from .au_map import AUDeltaMap
+from .au_map import AUDeltaMap, default_map_path
 
 # Preset fallbacks for callers that pass `expression=` instead of `aus=` (AU intensities, 0..3).
 _PRESETS = {
@@ -76,7 +76,7 @@ class LivePortraitSession:
         self.box_smoothing = float(box_smoothing)
         self.au_map = AUDeltaMap(au_map)
         # Optional ARKit-blendshape map (same .npz layout as the AU map; values are 0-1 blendshape units).
-        bs_path = os.environ.get("LIVEPORTRAIT_BS_MAP")
+        bs_path = os.environ.get("LIVEPORTRAIT_BS_MAP") or default_map_path("blendshape")
         self.bs_map = AUDeltaMap(bs_path, value_scale=float(os.environ.get("LIVEPORTRAIT_BS_SCALE", "1.0"))) if bs_path else None
         self._repo = repo or os.environ.get("LIVEPORTRAIT_REPO")
         self._weights = weights or os.environ.get("LIVEPORTRAIT_WEIGHTS")
