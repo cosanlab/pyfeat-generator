@@ -1,6 +1,6 @@
 [project]
 name = "pyfeat-generator"
-version = "0.1.1"
+version = "0.2.0"
 description = "Conditional facial-expression editing & face resynthesis runtime (FaceEditor) on top of py-feat 2.0"
 authors = [{ name = "Luke Chang", email = "luke.j.chang@dartmouth.edu" }]
 license = { text = "MIT" }
@@ -16,6 +16,11 @@ dependencies = [
     "kornia",
     "pillow",
     "einops",
+    # LivePortrait renderer (pyfeat_generator.liveportrait)
+    "opencv-python-headless",
+    "pyyaml",
+    "rich",
+    "coremltools>=9.0; sys_platform == 'darwin' and platform_machine == 'arm64'",
 ]
 
 [project.optional-dependencies]

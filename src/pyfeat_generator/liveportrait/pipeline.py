@@ -20,7 +20,6 @@ from __future__ import annotations
 import multiprocessing as mp
 import os
 import queue
-import sys
 import threading
 import time
 from multiprocessing import shared_memory
@@ -90,17 +89,11 @@ def _first(d):
     return next(iter(d.values()))
 
 
-def _lp_path(repo):
-    if repo not in sys.path:
-        sys.path.insert(0, repo)
-
-
 def _load_lp_module(cfg, name, ckpt, device):
     """Load one LivePortrait module (not the whole wrapper) so each process holds only what it runs."""
     import yaml
-    _lp_path(cfg["repo"])
-    from src.utils.helper import load_model
-    with open(os.path.join(cfg["repo"], "src", "config", "models.yaml")) as f:
+    from ._lp.utils.helper import load_model
+    with open(os.path.join(os.path.dirname(__file__), "_lp", "config", "models.yaml")) as f:
         model_config = yaml.safe_load(f)
     return load_model(os.path.join(cfg["weights"], ckpt), model_config, device, name)
 
@@ -135,8 +128,7 @@ def keypoints_from_motion(v, delta, stitch, cams):
 
 
 def _p_encoders(cfg, e_in, e_out, ready, ppid):
-    _lp_path(cfg["repo"])
-    from src.utils.camera import get_rotation_matrix, headpose_pred_to_degree
+    from ._lp.utils.camera import get_rotation_matrix, headpose_pred_to_degree
     stitch = _load_lp_module(cfg, "stitching_retargeting_module", "retargeting_models/stitching_retargeting_module.pth", "cpu")["stitching"].float()
     app = _coreml(cfg, "appearance_fp16", "CPU_AND_NE")
     mot = _coreml(cfg, "motion_fp32", cfg["motion_units"])
@@ -216,9 +208,9 @@ class LivePortraitPipeline:
     on_result(tag, out512_uint8, pose) is called in submission order from a background thread.
     on_failure(exc) is called once if a stage process dies."""
 
-    def __init__(self, repo: str, weights: str, coreml_dir: str, on_result, on_failure=None,
+    def __init__(self, weights: str, coreml_dir: str, on_result, on_failure=None,
                  motion_units: str = "CPU_ONLY", head_units: str = "CPU_AND_NE"):
-        self._cfg = {"repo": repo, "weights": weights, "coreml": coreml_dir,
+        self._cfg = {"weights": weights, "coreml": coreml_dir,
                      "motion_units": motion_units, "head_units": head_units}
         self._on_result, self._on_failure = on_result, on_failure
         self._tags: dict[int, object] = {}

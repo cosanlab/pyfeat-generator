@@ -9,10 +9,11 @@ tab can swap renderers without other changes. `mouth_mode` and `blendshapes` are
 ignored (they belong to the mesh renderer).
 
 Setup (nothing is downloaded automatically yet):
-  LIVEPORTRAIT_REPO     checkout of https://github.com/KwaiVGI/LivePortrait (MIT)
+LivePortrait's inference code (MIT) is vendored in `_lp/`. Model files are downloaded from the
+Hugging Face Hub on first use (see assets.py); these optional variables point at local copies:
+
   LIVEPORTRAIT_WEIGHTS  directory holding `base_models/` and `retargeting_models/`
-  LIVEPORTRAIT_COREML   optional, macOS: directory with `spade_fp16.mlpackage` and
-                        `motion_fp32.mlpackage`; used when `coremltools` is importable
+  LIVEPORTRAIT_COREML   Apple Silicon: directory with the .mlpackage models
   LIVEPORTRAIT_AU_MAP   optional local .npz AU->delta map; default is the published map (see au_map.py)
 
 RetinaFace runs only to acquire faces and every `reanchor_every` frames; between anchors the
@@ -30,13 +31,14 @@ from __future__ import annotations
 import contextlib
 import os
 import queue
-import sys
 import threading
+import warnings
 from concurrent.futures import Future
 
 import numpy as np
 import torch
 
+from . import assets
 from .au_map import AUDeltaMap, default_map_path
 
 # Preset fallbacks for callers that pass `expression=` instead of `aus=` (AU intensities, 0..3).
@@ -78,13 +80,20 @@ class LivePortraitSession:
         # Optional ARKit-blendshape map (same .npz layout as the AU map; values are 0-1 blendshape units).
         bs_path = os.environ.get("LIVEPORTRAIT_BS_MAP") or default_map_path("blendshape")
         self.bs_map = AUDeltaMap(bs_path, value_scale=float(os.environ.get("LIVEPORTRAIT_BS_SCALE", "1.0"))) if bs_path else None
-        self._repo = repo or os.environ.get("LIVEPORTRAIT_REPO")
+        # `repo` is accepted for backward compatibility and ignored: the code is vendored in `_lp/`.
         self._weights = weights or os.environ.get("LIVEPORTRAIT_WEIGHTS")
+        if self._weights and not assets.weights_ok(self._weights):
+            raise RuntimeError(f"LIVEPORTRAIT_WEIGHTS={self._weights} lacks base_models/ or retargeting_models/")
+        try:
+            self._weights = self._weights or assets.weights_dir()
+        except Exception as exc:
+            raise RuntimeError(f"could not download the LivePortrait weights from {assets.WEIGHTS_REPO}: {exc}") from exc
         self._coreml_dir = coreml_dir or os.environ.get("LIVEPORTRAIT_COREML")
-        if not self._repo or not os.path.isdir(os.path.join(self._repo, "src", "modules")):
-            raise RuntimeError("LivePortraitSession needs LIVEPORTRAIT_REPO pointing at a LivePortrait checkout")
-        if not self._weights or not os.path.isdir(os.path.join(self._weights, "base_models")):
-            raise RuntimeError("LivePortraitSession needs LIVEPORTRAIT_WEIGHTS (dir with base_models/, retargeting_models/)")
+        if not self._coreml_dir and self.device == "mps":
+            try:
+                self._coreml_dir = assets.coreml_dir()
+            except Exception as exc:                 # no Core ML models -> slower serial torch path
+                warnings.warn(f"could not download the Core ML models from {assets.COREML_REPO}: {exc}")
         self._run_on_gpu = run_on_gpu or (lambda fn: fn())
         self._w = None                               # serial-mode models, loaded on first serial use
         self._mask = None
@@ -95,7 +104,7 @@ class LivePortraitSession:
             self._start_pipeline(motion_units)
         elif pipeline is True:
             raise RuntimeError("pipelined mode needs Apple MPS, coremltools and the Core ML stage models "
-                               "(LIVEPORTRAIT_COREML; see tools/export_liveportrait_coreml.py)")
+                               "(see assets.py; tools/export_liveportrait_coreml.py rebuilds them)")
 
     # ------------------------------------------------------------------ pipelined mode
     def _pipeline_possible(self) -> bool:
@@ -110,7 +119,7 @@ class LivePortraitSession:
 
     def _start_pipeline(self, motion_units):
         from .pipeline import LivePortraitPipeline
-        self._pipe = LivePortraitPipeline(self._repo, self._weights, self._coreml_dir, on_result=self._on_chip,
+        self._pipe = LivePortraitPipeline(self._weights, self._coreml_dir, on_result=self._on_chip,
                                           on_failure=self._on_pipe_failure, motion_units=motion_units)
         self._pipe.wait_ready()
         self._feeder = threading.Thread(target=self._feed, name="liveportrait-feed", daemon=True)
@@ -175,20 +184,18 @@ class LivePortraitSession:
     # ------------------------------------------------------------------ models
     def _ensure_serial(self):
         if self._w is None:
-            self._load_models(self._repo, self._weights, self._coreml_dir)
+            self._load_models(self._weights, self._coreml_dir)
 
     def _paste_mask(self):
         if self._mask is None:
             import cv2
-            m = cv2.imread(os.path.join(self._repo, "src", "utils", "resources", "mask_template.png"), cv2.IMREAD_COLOR)
+            m = cv2.imread(os.path.join(os.path.dirname(__file__), "_lp", "utils", "resources", "mask_template.png"), cv2.IMREAD_COLOR)
             self._mask = m.astype(np.float32) / 255.0
         return self._mask
 
-    def _load_models(self, repo, weights, coreml_dir):
-        if repo not in sys.path:
-            sys.path.insert(0, repo)
-        from src.config.inference_config import InferenceConfig
-        from src.live_portrait_wrapper import LivePortraitWrapper
+    def _load_models(self, weights, coreml_dir):
+        from ._lp.config.inference_config import InferenceConfig
+        from ._lp.live_portrait_wrapper import LivePortraitWrapper
 
         dev = self.device
         cfg = InferenceConfig(
@@ -318,7 +325,7 @@ class LivePortraitSession:
             with torch.no_grad():
                 d = self._w.motion_extractor(x)
             v = torch.cat([d[k].float().reshape(1, -1) for k in _MOTION_KEYS], dim=1).cpu()
-        from src.utils.camera import headpose_pred_to_degree
+        from ._lp.utils.camera import headpose_pred_to_degree
         ki = {"pitch": v[:, 0:66], "yaw": v[:, 66:132], "roll": v[:, 132:198], "t": v[:, 198:201],
               "exp": v[:, 201:264].reshape(1, 21, 3), "scale": v[:, 264:265], "kp": v[:, 265:328].reshape(1, 21, 3)}
         for k in ("pitch", "yaw", "roll"):
