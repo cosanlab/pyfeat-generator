@@ -4,7 +4,7 @@ A map is an .npz holding `au_names` (n,) and `W` (n, 63) or (n, 21, 3):
 delta = sum_i value_i * W_i, reshaped to (21, 3). The same format serves ARKit blendshapes.
 
 Defaults are the fitted maps published at huggingface.co/py-feat/pyfeat-generator-liveportrait-maps
-(`default_map_path`): the region-restricted AU map and the symmetric blendshape map, downloaded
+(`default_map_path`): the region-restricted AU and blendshape maps, downloaded
 once and cached by huggingface_hub. `LIVEPORTRAIT_AU_MAP` / `LIVEPORTRAIT_BS_MAP` (or the `au_map`
 argument) point at a local file instead.
 
@@ -24,8 +24,8 @@ import warnings
 import numpy as np
 
 MAPS_REPO = "py-feat/pyfeat-generator-liveportrait-maps"
-MAPS_REVISION = "2215148396f5a5a1a7d27932674386277355b6ae"      # pinned: a map change is a behaviour change
-DEFAULT_MAPS = {"au": "au_ridge_cal_region.npz", "blendshape": "bs_sym_split.npz"}
+MAPS_REVISION = "adab3064fbd9d8d3cb48a5d81ccb2f0cf542534b"      # pinned: a map change is a behaviour change
+DEFAULT_MAPS = {"au": "au_ridge_cal_region.npz", "blendshape": "bs_sym_region.npz"}
 
 
 def default_map_path(kind: str = "au") -> str | None:
