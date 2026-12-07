@@ -1,6 +1,6 @@
 [project]
 name = "pyfeat-generator"
-version = "0.2.0"
+version = "0.1.2"
 description = "Conditional facial-expression editing & face resynthesis runtime (FaceEditor) on top of py-feat 2.0"
 authors = [{ name = "Luke Chang", email = "luke.j.chang@dartmouth.edu" }]
 license = { text = "MIT" }
